@@ -1,0 +1,17 @@
+# Ambientes Virtuais
+.venv/
+venv/
+env/
+__pycache__/
+*.pyc
+
+# Arquivos de Configuração
+.env
+
+# Arquivos de Áudio (gerados localmente, não devemos subir para o git pois são grandes)
+*.mp3
+*.wav
+
+# Opcional (se não quiser subir os livros gigantes, remova o comentário)
+# *.pdf
+# *.docx

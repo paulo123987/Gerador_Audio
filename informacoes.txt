@@ -1,0 +1,37 @@
+Vou preparar tudo para você.
+
+Primeiro, respondendo à sua pergunta sobre as **vozes disponíveis em Português do Brasil (pt-BR)** no `edge-tts`. Atualmente, a Microsoft disponibiliza três vozes neurais (de altíssima qualidade) gratuitas para o Brasil:
+
+1. **`pt-BR-AntonioNeural`** (Voz Masculina - Grave, tom de locutor/narrador)
+2. **`pt-BR-FranciscaNeural`** (Voz Feminina - Tom suave, amigável e conversacional)
+3. **`pt-BR-ThalitaNeural`** (Voz Feminina - Tom um pouco mais jovem e dinâmico)
+
+### Como preparar o seu Ubuntu (Terminal)
+
+Antes de executar o script, você precisa instalar a biblioteca do `edge-tts` e uma biblioteca extra chamada `python-docx` (necessária para que o Python consiga ler os arquivos `.docx` do Word).
+
+Abra o terminal do seu Ubuntu e rode este comando:
+
+```bash
+pip install edge-tts python-docx
+
+```
+
+Abaixo, estou gerando um script em Python completo. Ele detecta automaticamente se o seu arquivo é `.txt`, `.md` ou `.docx`, extrai o texto e gera o áudio em `.mp3`.
+
+### Como testar o script:
+
+1. Salve o código acima em um arquivo chamado `gerador_tts.py` no seu Ubuntu.
+2. Abra o terminal na mesma pasta onde salvou o arquivo.
+3. Se você rodar o script diretamente pela primeira vez com o comando `python3 gerador_tts.py`, ele **criará automaticamente um arquivo `meu_texto.txt` de exemplo** e fará a leitura dele.
+4. Para testar com seus próprios arquivos:
+* Altere a variável `ARQUIVO_DE_ENTRADA` no código (Linha 18) para o nome do seu arquivo `.docx`, `.md` ou `.txt`.
+* Altere a `VOZ_ESCOLHIDA` (Linha 24) se quiser testar a *Francisca* ou a *Thalita*.
+* Rode novamente: `python3 gerador_tts.py`.
+
+
+
+O arquivo `locucao_final.mp3` aparecerá na mesma pasta pronto para ser ouvido!
+
+
+
