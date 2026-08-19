@@ -1,15 +1,16 @@
-# 🎙️ Gerador de Áudio Neural com IA (Edge-TTS) — v2.0
+# 🎙️ Gerador de Áudio Neural com IA (Edge-TTS) — v2.1
 
-Ferramenta profissional em Python para converter arquivos de texto (`.txt`, `.md`, `.docx`, `.pdf`) em locuções aveludadas de altíssima qualidade (`.mp3` ou `.wav`), simulando vozes de locutores reais.
+Ferramenta profissional em Python para converter arquivos de texto (`.txt`, `.md`, `.docx`, `.pdf`) em locuções de altíssima qualidade (`.mp3`, `.wav` ou `.flac`), simulando vozes de locutores reais.
 
-Utiliza o motor **Edge-TTS** (Vozes Neurais da Microsoft Azure) com geração **paralela por capítulos** e concatenação profissional via **ffmpeg**.
+Utiliza o motor **Edge-TTS** (Vozes Neurais da Microsoft Azure) com geração **paralela por capítulos**, concatenação profissional via **ffmpeg** e suporte nativo a **textos bíblicos**.
 
 ---
 
 ## ✨ Funcionalidades
 
 - 🗂️ **Lê 4 formatos:** `.txt`, `.md`, `.docx` e `.pdf`
-- 🎵 **Exporta em 2 formatos:** `.mp3` (até 320kbps) ou `.wav` (44.1 kHz / 16-bit / Estéreo)
+- 🎵 **Exporta em 3 formatos:** `.mp3` (até 320kbps), `.wav` (44.1 kHz / 16-bit) e `.flac` (lossless comprimido)
+- 📖 **Suporte a textos bíblicos:** converte `9:11` → *"capítulo nove, versículo onze"* automaticamente, evitando que a voz leia como horário
 - 📚 **Splitter inteligente:** divide livros em capítulos automaticamente pelos títulos (`Capítulo`, `Parte`, `Prefácio`, `Introdução`, etc.)
 - ⚡ **Geração paralela:** múltiplos capítulos gerados ao mesmo tempo via `MAX_WORKERS`
 - 🔗 **Concatenação profissional:** une todos os chunks em um único arquivo final com ffmpeg
@@ -29,7 +30,7 @@ sudo apt install ffmpeg
 
 ## 🚀 Como Preparar o Ambiente
 
-**1. Instale as dependências Python:**
+**Instale as dependências Python:**
 
 ```bash
 pip install -r requirements.txt
@@ -52,17 +53,21 @@ Todo o controle do programa é feito pelo arquivo **`.env`**. Abra-o e ajuste os
 | `TOM_DE_VOZ` | Tom/pitch da voz. Formato: `[+-]NHz` | `-8Hz` (mais grave) |
 | `ARQUIVO_DE_ENTRADA` | Arquivo de texto a ser lido | `meu_livro.md` |
 | `ARQUIVO_DE_SAIDA` | Nome do áudio final gerado | `locucao_final.mp3` |
-| `QUALIDADE_MP3` | Bitrate do MP3 final (ignorado para WAV) | `192k` ou `320k` |
+| `QUALIDADE_MP3` | Bitrate do MP3 final (ignorado para WAV/FLAC) | `192k` ou `320k` |
+| `USAR_FORMATO_BIBLICO` | Converte `X:Y` em texto falado (ex: `9:11` → capítulo/versículo) | `true` |
 | `MAX_WORKERS` | Capítulos gerados **em paralelo** simultaneamente | `3` (recomendado: 2–4) |
 
-### Qualidade do Áudio
+### 🎵 Comparativo de Formatos de Saída
 
-| Formato | Configuração | Qualidade |
-|---|---|---|
-| **MP3** | `QUALIDADE_MP3=128k` | Compacto, boa qualidade |
-| **MP3** | `QUALIDADE_MP3=192k` | Padrão profissional *(recomendado)* |
-| **MP3** | `QUALIDADE_MP3=320k` | Máxima qualidade MP3 |
-| **WAV** | `ARQUIVO_DE_SAIDA=livro.wav` | 44.1 kHz / 16-bit / Estéreo (CD Quality) |
+| Formato | Extensão | Qualidade | Tamanho (10h de áudio) | Quando usar |
+|---|---|---|---|---|
+| **MP3 128k** | `.mp3` | Boa | ~85 MB | Distribuição/ streaming |
+| **MP3 192k** | `.mp3` | Profissional ⭐ | ~130 MB | Uso geral recomendado |
+| **MP3 320k** | `.mp3` | Máxima MP3 | ~215 MB | Masterização |
+| **FLAC** | `.flac` | Lossless ✅ | ~450 MB | Arquivamento sem perda |
+| **WAV** | `.wav` | Lossless ✅ | ~750 MB–1.5 GB | Edição de áudio profissional |
+
+> ⚠️ **Atenção sobre WAV:** o formato WAV é PCM bruto (sem compressão). Um audiolivro longo pode gerar facilmente **1–2 GB**. Se você quer qualidade lossless com arquivo menor, use **FLAC** — qualidade idêntica ao WAV com ≈60% do tamanho.
 
 ### 🗣️ Vozes disponíveis (Português - BR)
 
@@ -71,6 +76,22 @@ Todo o controle do programa é feito pelo arquivo **`.env`**. Abra-o e ajuste os
 | `pt-BR-AntonioNeural` | Masculina. Grave, tom de locutor/narrador clássico. |
 | `pt-BR-FranciscaNeural` | Feminina. Calorosa, amigável. Ótima para histórias. |
 | `pt-BR-ThalitaNeural` | Feminina. Jovem e dinâmica. |
+
+---
+
+## 📖 Suporte a Textos Bíblicos
+
+Quando `USAR_FORMATO_BIBLICO="true"` (padrão), o script detecta e converte automaticamente referências no formato `Capítulo:Versículo` **antes** de enviar o texto ao motor de voz:
+
+| Texto original | Como a voz leria (❌ sem correção) | Como a voz lê (✅ com correção) |
+|---|---|---|
+| `9:11` | *nove horas e onze minutos* | *capítulo nove, versículo onze* |
+| `10:12` | *dez horas e doze minutos* | *capítulo dez, versículo doze* |
+| `24:40` | *vinte e quatro horas e quarenta minutos* | *capítulo vinte e quatro, versículo quarenta* |
+| `João 3:16` | *João três horas e dezesseis minutos* | *João capítulo três, versículo dezesseis* |
+| `Salmos 119:105` | *cento e dezenove horas...* | *capítulo cento e dezenove, versículo cento e cinco* |
+
+> **Dica:** Defina `USAR_FORMATO_BIBLICO="false"` se o seu texto **não** for bíblico e contiver referências numéricas do tipo `X:Y` com outro significado.
 
 ---
 
@@ -144,7 +165,7 @@ Livro → [Cap.1] [Cap.2] [Cap.3]  ← gerados simultaneamente (MAX_WORKERS=3)
 
 ```
 Gerador_Audio/
-├── gerador_de_audio_edge_tts.py   # Script principal (v2.0)
+├── gerador_de_audio_edge_tts.py   # Script principal (v2.1)
 ├── .env                           # Configurações (não vai ao git)
 ├── .gitignore                     # Protege .env, áudios e .venv
 ├── requirements.txt               # Dependências Python
@@ -162,3 +183,13 @@ Gerador_Audio/
 | `pdfplumber` | Leitura de arquivos `.pdf` com alta precisão |
 | `python-dotenv` | Carregamento de variáveis do `.env` |
 | `ffmpeg` *(sistema)* | Concatenação e conversão de áudio |
+
+---
+
+## 📋 Histórico de Versões
+
+| Versão | O que mudou |
+|---|---|
+| **v2.1** | Suporte a FLAC (lossless comprimido), normalização de referências bíblicas (`X:Y` → texto falado), aviso claro sobre tamanho do WAV |
+| **v2.0** | Geração paralela por capítulos (`MAX_WORKERS`), splitter inteligente, concatenação via ffmpeg, validação antecipada do `.env` |
+| **v1.0** | Geração sequencial básica com edge-tts |

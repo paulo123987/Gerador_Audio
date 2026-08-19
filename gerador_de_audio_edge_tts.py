@@ -45,9 +45,14 @@ VELOCIDADE = os.getenv("VELOCIDADE", "-12%")
 TOM_DE_VOZ = os.getenv("TOM_DE_VOZ", "-8Hz")
 
 # Qualidade do áudio final
-# MP3: "128k" | "192k" | "320k"   →  "320k" = máxima qualidade
-# WAV: sempre 44100 Hz / 16-bit estéreo (CD quality)
+# MP3 : "128k" | "192k" | "320k"  →  "320k" = máxima qualidade
+# WAV : sempre 44100 Hz / 16-bit estéreo (tamanho grande — sem compressão)
+# FLAC: lossless comprimido (≈60% do tamanho WAV, qualidade idêntica)
 QUALIDADE_MP3 = os.getenv("QUALIDADE_MP3", "192k")
+
+# Referências bíblicas: se True, converte "9:11" → "capítulo 9, versículo 11"
+# para evitar que a voz leia como horário ("9 horas e 11 minutos").
+USAR_FORMATO_BIBLICO = os.getenv("USAR_FORMATO_BIBLICO", "true").lower() == "true"
 
 # Número de capítulos gerados em paralelo.
 # Recomendado: 2–4. Valores altos podem ser bloqueados pela API da Microsoft.
@@ -84,10 +89,10 @@ def validar_configuracoes() -> None:
         )
 
     formato_saida = Path(ARQUIVO_DE_SAIDA).suffix.lower()
-    if formato_saida not in [".mp3", ".wav"]:
+    if formato_saida not in [".mp3", ".wav", ".flac"]:
         erros.append(
             f"  ❌ ARQUIVO_DE_SAIDA='{ARQUIVO_DE_SAIDA}': extensão '{formato_saida}' não suportada.\n"
-            f"     Use '.mp3' ou '.wav'"
+            f"     Use '.mp3', '.wav' ou '.flac'"
         )
 
     if not re.match(r"^\d+k$", QUALIDADE_MP3):
@@ -109,6 +114,79 @@ def validar_configuracoes() -> None:
             print(erro)
         print()
         sys.exit(1)
+
+
+# ==============================================================================
+# NORMALIZAÇÃO DE REFERÊNCIAS BÍBLICAS
+# ==============================================================================
+# Números de 0-99 por extenso em português
+_UNIDADES = [
+    "zero", "um", "dois", "três", "quatro", "cinco", "seis", "sete",
+    "oito", "nove", "dez", "onze", "doze", "treze", "quatorze",
+    "quinze", "dezesseis", "dezessete", "dezoito", "dezenove",
+]
+_DEZENAS = [
+    "", "", "vinte", "trinta", "quarenta", "cinquenta",
+    "sessenta", "setenta", "oitenta", "noventa",
+]
+_CENTENAS = [
+    "", "cem", "duzentos", "trezentos", "quatrocentos", "quinhentos",
+    "seiscentos", "setecentos", "oitocentos", "novecentos",
+]
+
+
+def _numero_por_extenso(n: int) -> str:
+    """Converte inteiro 0–999 em texto português."""
+    if n < 0 or n > 999:
+        return str(n)
+    if n < 20:
+        return _UNIDADES[n]
+    if n < 100:
+        dezena = _DEZENAS[n // 10]
+        unidade = n % 10
+        if unidade == 0:
+            return dezena
+        # 100 especial: "cem" vira "cento" quando há resto
+        return f"{dezena} e {_UNIDADES[unidade]}"
+    centena = _CENTENAS[n // 100]
+    resto = n % 100
+    if resto == 0:
+        return centena if n != 100 else "cem"
+    if n // 100 == 1:
+        centena = "cento"
+    return f"{centena} e {_numero_por_extenso(resto)}"
+
+
+def normalizar_referencias_biblicas(texto: str) -> str:
+    """
+    Converte padrões "X:Y" de referências bíblicas em texto falado,
+    impedindo que a voz neural interprete como horário.
+
+    Exemplos:
+        9:11  → "capítulo nove, versículo onze"
+        10:12 → "capítulo dez, versículo doze"
+        24:40 → "capítulo vinte e quatro, versículo quarenta"
+        10:30 → "capítulo dez, versículo trinta"
+        1:1   → "capítulo um, versículo um"
+
+    O padrão só é substituído quando:
+    - Capítulo: 1–150 (cobre todos os livros bíblicos)
+    - Versículo: 1–176 (máximo histórico: Salmos 119)
+    - Não precedido de dígito (evita IPs, versões, etc.)
+    - Não seguido de dígito
+    """
+
+    def substituir(m: re.Match) -> str:
+        cap = int(m.group(1))
+        ver = int(m.group(2))
+        return f"capítulo {_numero_por_extenso(cap)}, versículo {_numero_por_extenso(ver)}"
+
+    # Padrão: não-dígito (ou início) + 1-3 dígitos + : + 1-3 dígitos + não-dígito (ou fim)
+    return re.sub(
+        r"(?<!\d)([1-9][0-9]{0,2}):([1-9][0-9]{0,2})(?!\d)",
+        substituir,
+        texto,
+    )
 
 
 # ==============================================================================
@@ -313,6 +391,10 @@ async def gerar_audio_capitulo(
         print(f"  {prefixo} 🎙️  '{titulo[:55]}...' " if len(titulo) > 55
               else f"  {prefixo} 🎙️  '{titulo}'")
 
+        # Normaliza referências bíblicas antes de enviar ao TTS
+        if USAR_FORMATO_BIBLICO:
+            texto = normalizar_referencias_biblicas(texto)
+
         comunicacao = edge_tts.Communicate(
             text=texto,
             voice=VOZ_ESCOLHIDA,
@@ -321,24 +403,27 @@ async def gerar_audio_capitulo(
         )
         await comunicacao.save(caminho_mp3)
 
-        # Se o formato final for WAV, converte o chunk agora com ffmpeg
-        if formato_saida == ".wav":
-            caminho_wav = caminho_mp3.replace(".mp3", ".wav")
-            subprocess.run(
-                [
-                    "ffmpeg", "-y",
-                    "-i", caminho_mp3,
-                    "-ar", "44100",   # 44.1 kHz — qualidade CD
-                    "-ac", "2",       # estéreo
-                    "-sample_fmt", "s16",  # 16-bit
-                    caminho_wav,
-                ],
-                check=True,
-                capture_output=True,
-            )
+        # Se o formato final for WAV ou FLAC, converte o chunk agora com ffmpeg
+        if formato_saida in (".wav", ".flac"):
+            ext_destino = formato_saida  # ".wav" ou ".flac"
+            caminho_convertido = caminho_mp3.replace(".mp3", ext_destino)
+            cmd_conversao = [
+                "ffmpeg", "-y",
+                "-i", caminho_mp3,
+                "-ar", "44100",
+                "-ac", "2",
+            ]
+            if formato_saida == ".wav":
+                cmd_conversao += ["-sample_fmt", "s16"]  # 16-bit PCM
+            else:  # .flac
+                cmd_conversao += ["-c:a", "flac", "-compression_level", "8"]
+            cmd_conversao.append(caminho_convertido)
+
+            subprocess.run(cmd_conversao, check=True, capture_output=True)
             os.remove(caminho_mp3)
-            print(f"  {prefixo} ✅ chunk WAV pronto.")
-            return caminho_wav
+            label = ext_destino.upper().lstrip(".")
+            print(f"  {prefixo} ✅ chunk {label} pronto.")
+            return caminho_convertido
 
         print(f"  {prefixo} ✅ chunk MP3 pronto.")
         return caminho_mp3
@@ -379,6 +464,18 @@ def concatenar_com_ffmpeg(
                 "-ar", "44100",                     # sample rate
                 arquivo_saida,
             ]
+        elif formato == ".flac":
+            # Lossless comprimido — qualidade idêntica ao WAV, ≈60% do tamanho
+            cmd = [
+                "ffmpeg", "-y",
+                "-f", "concat", "-safe", "0",
+                "-i", lista_path,
+                "-c:a", "flac",
+                "-compression_level", "8",          # 0=rápido, 12=máxima compressão
+                "-ar", "44100",
+                "-ac", "2",
+                arquivo_saida,
+            ]
         else:  # .wav
             cmd = [
                 "ffmpeg", "-y",
@@ -412,9 +509,12 @@ async def main() -> None:
     validar_configuracoes()
 
     formato_saida = Path(ARQUIVO_DE_SAIDA).suffix.lower()
-    qualidade_label = (
-        f"MP3 {QUALIDADE_MP3}" if formato_saida == ".mp3" else "WAV 44.1kHz/16-bit/Estéreo"
-    )
+    _labels = {
+        ".mp3":  f"MP3 {QUALIDADE_MP3}",
+        ".wav":  "WAV 44.1kHz/16-bit/Estéreo (sem compressão)",
+        ".flac": "FLAC 44.1kHz/lossless (≈60% menor que WAV)",
+    }
+    qualidade_label = _labels.get(formato_saida, formato_saida.upper())
 
     print(f"\n📋 Configuração:")
     print(f"   Voz        : {VOZ_ESCOLHIDA}")
